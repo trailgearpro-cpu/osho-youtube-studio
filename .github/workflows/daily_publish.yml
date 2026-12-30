@@ -1,0 +1,57 @@
+name: Daily Osho YouTube Automation
+
+on:
+  schedule:
+    - cron: '30 12 * * *' # रोज़ शाम 6:00 PM IST
+  workflow_dispatch:
+
+jobs:
+  build_and_schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Unzip Studio Kit
+        run: |
+          if [ -f "osho_auto_studio.zip" ]; then
+            unzip -o osho_auto_studio.zip -d _tmp_studio
+            cp -rn _tmp_studio/osho_auto_studio/* .
+            rm -rf _tmp_studio
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install FFmpeg & Hindi Fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Restore YouTube OAuth files (optional)
+        env:
+          CLIENT_SECRET_JSON: ${{ secrets.YOUTUBE_CLIENT_SECRET_JSON }}
+          TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+        run: |
+          if [ -n "$CLIENT_SECRET_JSON" ]; then printf '%s' "$CLIENT_SECRET_JSON" > client_secret.json; fi
+          if [ -n "$TOKEN_JSON" ]; then printf '%s' "$TOKEN_JSON" > token.json; fi
+
+      - name: Run A-to-Z Studio
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -f "token.json" ] && [ -f "client_secret.json" ]; then
+            python studio.py --upload
+          else
+            python studio.py
+          fi
+
+      - name: Save video & thumbnail to Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: osho-episode-output
+          path: output/
